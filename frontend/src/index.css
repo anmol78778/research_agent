@@ -1,0 +1,243 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+:root {
+  --bg-app: #f7f6f2;
+  --bg-sidebar: #efede7;
+  --bg-surface: #ffffff;
+  --bg-surface-hover: #f2f1ec;
+  --bg-user-bubble: #111827;
+  --text-user-bubble: #f9fafb;
+  --text-primary: #14171a;
+  --text-secondary: #525962;
+  --text-muted: #7b838e;
+  --border-subtle: rgba(20, 23, 26, 0.09);
+  --border-strong: rgba(20, 23, 26, 0.16);
+  --accent: #0f766e;
+  --accent-soft: rgba(15, 118, 110, 0.1);
+  --accent-text: #0f766e;
+  --scrollbar-thumb: rgba(20, 23, 26, 0.18);
+  --scrollbar-thumb-hover: rgba(20, 23, 26, 0.32);
+}
+
+.dark {
+  --bg-app: #0b0d10;
+  --bg-sidebar: #0e1116;
+  --bg-surface: #14181f;
+  --bg-surface-hover: #1b2029;
+  --bg-user-bubble: #1f2937;
+  --text-user-bubble: #f3f4f6;
+  --text-primary: #f1f3f5;
+  --text-secondary: #a1a9b4;
+  --text-muted: #6e7784;
+  --border-subtle: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.16);
+  --accent: #2dd4bf;
+  --accent-soft: rgba(45, 212, 191, 0.12);
+  --accent-text: #5eead4;
+  --scrollbar-thumb: rgba(255, 255, 255, 0.14);
+  --scrollbar-thumb-hover: rgba(255, 255, 255, 0.26);
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  font-family: var(--font-sans);
+  background-color: var(--bg-app);
+  color: var(--text-primary);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  transition: background-color 200ms ease, color 200ms ease;
+}
+
+/* Custom subtle scrollbars */
+.custom-scrollbar::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.custom-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.custom-scrollbar::-webkit-scrollbar-thumb {
+  background-color: var(--scrollbar-thumb);
+  border-radius: 9999px;
+}
+
+.custom-scrollbar::-webkit-scrollbar-thumb:hover {
+  background-color: var(--scrollbar-thumb-hover);
+}
+
+/* Research prose typography for markdown responses */
+.agent-prose {
+  font-size: 0.9375rem;
+  line-height: 1.72;
+  color: var(--text-primary);
+  word-wrap: break-word;
+}
+
+.agent-prose > *:first-child {
+  margin-top: 0;
+}
+
+.agent-prose > *:last-child {
+  margin-bottom: 0;
+}
+
+.agent-prose p {
+  margin: 0.75rem 0;
+}
+
+.agent-prose h1,
+.agent-prose h2,
+.agent-prose h3,
+.agent-prose h4 {
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  color: var(--text-primary);
+  margin-top: 1.35rem;
+  margin-bottom: 0.5rem;
+  line-height: 1.35;
+}
+
+.agent-prose h1 { font-size: 1.375rem; }
+.agent-prose h2 { font-size: 1.175rem; }
+.agent-prose h3 { font-size: 1.025rem; }
+
+.agent-prose ul,
+.agent-prose ol {
+  margin: 0.75rem 0;
+  padding-left: 1.4rem;
+}
+
+.agent-prose ul {
+  list-style-type: disc;
+}
+
+.agent-prose ol {
+  list-style-type: decimal;
+}
+
+.agent-prose li {
+  margin: 0.35rem 0;
+  padding-left: 0.2rem;
+}
+
+.agent-prose li::marker {
+  color: var(--accent-text);
+}
+
+.agent-prose strong {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.agent-prose blockquote {
+  margin: 0.9rem 0;
+  padding: 0.5rem 0 0.5rem 1rem;
+  border-left: 3px solid var(--accent);
+  color: var(--text-secondary);
+  background: var(--accent-soft);
+  border-radius: 0 0.5rem 0.5rem 0;
+}
+
+.agent-prose hr {
+  margin: 1.25rem 0;
+  border: 0;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.agent-prose a {
+  color: var(--accent-text);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--accent-text) 40%, transparent);
+  text-underline-offset: 3px;
+  transition: opacity 150ms ease, text-decoration-color 150ms ease;
+}
+
+.agent-prose a:hover {
+  text-decoration-color: var(--accent-text);
+  opacity: 0.9;
+}
+
+.agent-prose :not(pre) > code {
+  font-family: var(--font-mono);
+  font-size: 0.84em;
+  padding: 0.14rem 0.4rem;
+  border-radius: 0.375rem;
+  background-color: var(--bg-surface-hover);
+  border: 1px solid var(--border-subtle);
+  color: var(--accent-text);
+}
+
+.agent-prose table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 1rem 0;
+  font-size: 0.875rem;
+}
+
+.agent-prose th,
+.agent-prose td {
+  padding: 0.55rem 0.75rem;
+  border: 1px solid var(--border-subtle);
+  text-align: left;
+  vertical-align: top;
+}
+
+.agent-prose th {
+  font-weight: 600;
+  background-color: var(--bg-surface-hover);
+}
+
+/* Subtle shimmer bar for loading state */
+@keyframes research-shimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+.shimmer-text {
+  background: linear-gradient(
+    90deg,
+    var(--text-secondary) 25%,
+    var(--accent-text) 50%,
+    var(--text-secondary) 75%
+  );
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: research-shimmer 2.2s linear infinite;
+}
+
+/* Ambient radial backdrop behind welcome state */
+.ambient-glow {
+  background: radial-gradient(
+    ellipse 55% 40% at 50% 0%,
+    rgba(45, 212, 191, 0.09),
+    transparent 70%
+  );
+}
+
+.dark .ambient-glow {
+  background: radial-gradient(
+    ellipse 55% 40% at 50% 0%,
+    rgba(45, 212, 191, 0.08),
+    transparent 70%
+  );
+}
