@@ -9,8 +9,10 @@ import {
   Globe,
   FileSearch,
   X,
+  ShieldCheck,
+  LogOut,
 } from 'lucide-react'
-import { formatRelativeTime } from '../utils/storage'
+import { formatRelativeTime, getInitials } from '../utils/storage'
 
 export default function Sidebar({
   isOpen,
@@ -21,6 +23,9 @@ export default function Sidebar({
   onNewChat,
   onDeleteConversation,
   onClearAll,
+  user,
+  onOpenSessions,
+  onLogout,
 }) {
   const [searchQuery, setSearchQuery] = useState('')
 
@@ -29,7 +34,11 @@ export default function Sidebar({
     if (!q) return conversations
     return conversations.filter((conv) => {
       if (conv.title.toLowerCase().includes(q)) return true
-      return conv.messages.some((m) => m.content.toLowerCase().includes(q))
+      if (conv.lastMessagePreview?.toLowerCase().includes(q)) return true
+      if (Array.isArray(conv.messages)) {
+        return conv.messages.some((m) => m.content?.toLowerCase().includes(q))
+      }
+      return false
     })
   }, [conversations, searchQuery])
 
@@ -166,21 +175,60 @@ export default function Sidebar({
         )}
       </div>
 
-      {/* Connected Agent Tools Footer */}
-      <div className="shrink-0 border-t border-[var(--border-subtle)] p-3">
-        <p className="mb-2 px-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-          Active Agent Tools
-        </p>
-        <div className="space-y-1.5">
-          <div className="flex items-center gap-2 rounded-lg bg-[var(--bg-surface)]/70 px-2.5 py-1.5 text-xs text-[var(--text-secondary)]">
-            <Globe className="h-3.5 w-3.5 text-[var(--accent-text)]" />
-            <span className="font-mono text-[11px]">web_search</span>
-          </div>
-          <div className="flex items-center gap-2 rounded-lg bg-[var(--bg-surface)]/70 px-2.5 py-1.5 text-xs text-[var(--text-secondary)]">
-            <FileSearch className="h-3.5 w-3.5 text-[var(--accent-text)]" />
-            <span className="font-mono text-[11px]">fetch_url</span>
+      {/* Connected Agent Tools & User Account Footer */}
+      <div className="shrink-0 space-y-3 border-t border-[var(--border-subtle)] p-3">
+        <div>
+          <p className="mb-1.5 px-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+            Active Agent Tools
+          </p>
+          <div className="grid grid-cols-2 gap-1.5">
+            <div className="flex items-center gap-1.5 rounded-lg bg-[var(--bg-surface)]/70 px-2 py-1.5 text-xs text-[var(--text-secondary)]">
+              <Globe className="h-3.5 w-3.5 shrink-0 text-[var(--accent-text)]" />
+              <span className="truncate font-mono text-[10px]">web_search</span>
+            </div>
+            <div className="flex items-center gap-1.5 rounded-lg bg-[var(--bg-surface)]/70 px-2 py-1.5 text-xs text-[var(--text-secondary)]">
+              <FileSearch className="h-3.5 w-3.5 shrink-0 text-[var(--accent-text)]" />
+              <span className="truncate font-mono text-[10px]">fetch_url</span>
+            </div>
           </div>
         </div>
+
+        {user && (
+          <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2.5">
+            <div className="flex items-center gap-2.5">
+              <div className="flex h-8.5 w-8.5 shrink-0 items-center justify-center rounded-lg bg-[var(--accent-soft)] text-xs font-semibold text-[var(--accent-text)]">
+                {getInitials(user.name)}
+              </div>
+              <div className="min-w-0 flex-1 leading-tight">
+                <p className="truncate text-xs font-semibold text-[var(--text-primary)]">
+                  {user.name}
+                </p>
+                <p className="truncate text-[11px] text-[var(--text-muted)]">
+                  {user.email}
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-2.5 grid grid-cols-2 gap-1.5 border-t border-[var(--border-subtle)] pt-2">
+              <button
+                type="button"
+                onClick={onOpenSessions}
+                className="flex items-center justify-center gap-1.5 rounded-lg py-1.5 text-[11px] font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]"
+              >
+                <ShieldCheck className="h-3.5 w-3.5 text-[var(--accent-text)]" />
+                <span>Sessions</span>
+              </button>
+              <button
+                type="button"
+                onClick={onLogout}
+                className="flex items-center justify-center gap-1.5 rounded-lg py-1.5 text-[11px] font-medium text-[var(--text-secondary)] transition-colors hover:bg-rose-500/10 hover:text-rose-500"
+              >
+                <LogOut className="h-3.5 w-3.5" />
+                <span>Sign out</span>
+              </button>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   )

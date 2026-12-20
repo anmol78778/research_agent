@@ -1,9 +1,7 @@
-const API_BASE = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/+$/, '')
+import { API_BASE, apiFetch } from './authApi'
 
 /**
- * Normalizes LangChain/Gemini message content returned by POST /chat.
- * Backend currently returns: res.json(aiMsg.messages[aiMsg.messages.length - 1].content)
- * Which can be a plain string or an array of content parts (e.g. [{ type: 'text', text: '...' }]).
+ * Normalizes LangChain/Gemini message content.
  */
 export function normalizeAgentContent(payload) {
   if (typeof payload === 'string') {
@@ -38,8 +36,28 @@ export function normalizeAgentContent(payload) {
   return String(payload ?? '').trim() || 'Received an empty response from the research agent.'
 }
 
+async function parseError(res, fallback) {
+  const contentType = res.headers.get('content-type') || ''
+  try {
+    if (contentType.includes('application/json')) {
+      const data = await res.json()
+      return {
+        message: data?.error || data?.message || fallback,
+        data,
+      }
+    }
+    const text = await res.text()
+    return {
+      message: text ? (text.length > 240 ? `${text.slice(0, 240)}...` : text) : fallback,
+      data: null,
+    }
+  } catch {
+    return { message: fallback, data: null }
+  }
+}
+
 /**
- * Checks GET / on the backend (returns { message: "healthy" }).
+ * Checks public GET / on the backend (returns { message: "healthy", database: "connected" }).
  */
 export async function checkBackendHealth(signal) {
   try {
@@ -56,6 +74,7 @@ export async function checkBackendHealth(signal) {
     return {
       ok: true,
       message: data?.message || 'healthy',
+      database: data?.database || 'unknown',
     }
   } catch (error) {
     if (error.name === 'AbortError') {
@@ -69,34 +88,96 @@ export async function checkBackendHealth(signal) {
 }
 
 /**
- * Sends a user query to POST /chat with body { query }.
+ * GET /chats - fetches all conversation summaries from MongoDB for the active user.
  */
-export async function sendChatQuery(query, signal) {
-  const res = await fetch(`${API_BASE}/chat`, {
+export async function fetchConversations(signal) {
+  const res = await apiFetch('/chats', { method: 'GET', signal })
+  if (!res.ok) {
+    const err = await parseError(res, 'Unable to load your saved chats.')
+    throw new Error(err.message)
+  }
+  const data = await res.json()
+  return Array.isArray(data?.conversations) ? data.conversations : []
+}
+
+/**
+ * GET /chats/:chatId - fetches a single conversation with all messages from MongoDB.
+ */
+export async function fetchConversationById(chatId, signal) {
+  const res = await apiFetch(`/chats/${encodeURIComponent(chatId)}`, {
+    method: 'GET',
+    signal,
+  })
+  if (!res.ok) {
+    const err = await parseError(res, 'Unable to load conversation messages.')
+    throw new Error(err.message)
+  }
+  const data = await res.json()
+  return data?.conversation ?? null
+}
+
+/**
+ * DELETE /chats/:chatId - deletes one conversation from MongoDB.
+ */
+export async function deleteConversationById(chatId) {
+  const res = await apiFetch(`/chats/${encodeURIComponent(chatId)}`, {
+    method: 'DELETE',
+  })
+  if (!res.ok) {
+    const err = await parseError(res, 'Unable to delete conversation.')
+    throw new Error(err.message)
+  }
+  return res.json()
+}
+
+/**
+ * DELETE /chats - clears all conversations for the signed-in user in MongoDB.
+ */
+export async function clearAllUserConversations() {
+  const res = await apiFetch('/chats', { method: 'DELETE' })
+  if (!res.ok) {
+    const err = await parseError(res, 'Unable to clear conversations.')
+    throw new Error(err.message)
+  }
+  return res.json()
+}
+
+/**
+ * POST /chat - runs the research agent & persists both user query and AI reply in MongoDB.
+ */
+export async function sendChatQuery(
+  { query, conversationId, retryMessageId, skipUserAppend = false },
+  signal
+) {
+  const res = await apiFetch('/chat', {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({ query }),
+    body: JSON.stringify({
+      query,
+      ...(conversationId ? { conversationId } : {}),
+      ...(retryMessageId ? { retryMessageId } : {}),
+      ...(skipUserAppend ? { skipUserAppend: true } : {}),
+    }),
     signal,
   })
 
   if (!res.ok) {
-    let detail = ''
-    try {
-      const text = await res.text()
-      detail = text.length > 240 ? `${text.slice(0, 240)}...` : text
-    } catch {
-      detail = ''
-    }
-    throw new Error(
-      detail
-        ? `Request failed (${res.status}): ${detail}`
+    const err = await parseError(
+      res,
+      res.status === 401
+        ? 'Your session expired. Please sign in again.'
         : `Backend returned status ${res.status}. Make sure the server is running.`
     )
+    const error = new Error(err.message)
+    error.serverData = err.data
+    error.status = res.status
+    throw error
   }
 
-  const contentType = res.headers.get('content-type') || ''
-  const data = contentType.includes('application/json') ? await res.json() : await res.text()
-  return normalizeAgentContent(data)
+  const data = await res.json()
+  return {
+    content: normalizeAgentContent(data?.content ?? data),
+    conversation: data?.conversation ?? null,
+    userMessage: data?.userMessage ?? null,
+    message: data?.message ?? null,
+  }
 }

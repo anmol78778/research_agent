@@ -1,5 +1,9 @@
-const STORAGE_KEY = 'research_agent_conversations_v1'
+const STORAGE_PREFIX = 'research_agent_conversations_v1'
 const THEME_KEY = 'research_agent_theme_v1'
+
+function getConversationsKey(userId) {
+  return userId ? `${STORAGE_PREFIX}_${userId}` : `${STORAGE_PREFIX}_guest`
+}
 
 export function createId() {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -25,9 +29,9 @@ export function deriveTitleFromQuery(query) {
   return cleaned.length > 42 ? `${cleaned.slice(0, 42).trim()}…` : cleaned
 }
 
-export function loadConversations() {
+export function loadConversations(userId) {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY)
+    const raw = localStorage.getItem(getConversationsKey(userId))
     if (!raw) return []
     const parsed = JSON.parse(raw)
     return Array.isArray(parsed) ? parsed : []
@@ -36,9 +40,10 @@ export function loadConversations() {
   }
 }
 
-export function saveConversations(conversations) {
+export function saveConversations(userId, conversations) {
+  if (!userId) return
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(conversations))
+    localStorage.setItem(getConversationsKey(userId), JSON.stringify(conversations))
   } catch {
     // Ignore storage quota errors gracefully
   }
@@ -81,4 +86,11 @@ export function formatClockTime(isoString) {
   const date = new Date(isoString)
   if (Number.isNaN(date.getTime())) return ''
   return date.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
+}
+
+export function getInitials(name = '') {
+  const parts = name.trim().split(/\s+/).filter(Boolean)
+  if (parts.length === 0) return 'U'
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase()
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase()
 }
