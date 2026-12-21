@@ -7,6 +7,7 @@ import Conversation, {
   formatMessageDoc,
 } from '../models/Conversation.js'
 import { requireAuth } from '../auth/middleware.js'
+import { buildRagSystemPrompt, retrieveRelevantChunks } from '../services/ragService.js'
 
 const router = express.Router()
 
@@ -169,6 +170,7 @@ router.post('/chat', async (req, res) => {
   const retryMessageId =
     typeof req.body?.retryMessageId === 'string' ? req.body.retryMessageId.trim() : ''
   const skipUserAppend = Boolean(req.body?.skipUserAppend)
+  const useRag = req.body?.useRag !== false
 
   if (!query) {
     return res.status(400).json({ error: 'Query is required.' })
@@ -211,21 +213,55 @@ router.post('/chat', async (req, res) => {
 
     await conversation.save()
 
-    // Invoke LangGraph research agent
-    const aiMsg = await graph.invoke({ messages: [{ role: 'user', content: query }] })
+    // Non-intrusive RAG retrieval (runs only if useRag !== false and user has KB docs)
+    let ragChunks = []
+    if (useRag) {
+      try {
+        ragChunks = await retrieveRelevantChunks({
+          userId: req.auth.user.id,
+          query,
+          topK: 4,
+          minScore: 0.42,
+        })
+      } catch (ragErr) {
+        console.warn('[chat] RAG retrieval skipped due to error:', ragErr.message)
+        ragChunks = []
+      }
+    }
+
+    const graphMessages =
+      ragChunks.length > 0
+        ? [
+            { role: 'system', content: buildRagSystemPrompt(ragChunks) },
+            { role: 'user', content: query },
+          ]
+        : [{ role: 'user', content: query }]
+
+    // Invoke LangGraph research agent (existing web_search & fetch_url tools stay untouched)
+    const aiMsg = await graph.invoke({ messages: graphMessages })
     const rawContent = aiMsg.messages[aiMsg.messages.length - 1].content
     const normalizedContent = normalizeAgentContent(rawContent)
+
+    const sourceRefs = ragChunks.map((c) => ({
+      documentId: c.documentId,
+      title: c.title,
+      sourceType: c.sourceType,
+      sourceUrl: c.sourceUrl || '',
+      snippet: c.content.slice(0, 260),
+      score: c.score,
+    }))
 
     conversation.messages.push({
       role: 'assistant',
       content: normalizedContent,
+      sources: sourceRefs,
       createdAt: new Date(),
     })
     const savedAssistantMsgDoc = conversation.messages[conversation.messages.length - 1]
     await conversation.save()
 
     console.log(
-      `[chat] user=${req.auth.user.email} conv=${conversation._id} query="${query.slice(0, 80)}"`
+      `[chat] user=${req.auth.user.email} conv=${conversation._id} rag=${sourceRefs.length} query="${query.slice(0, 80)}"`
     )
 
     return res.json({

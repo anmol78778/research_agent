@@ -146,13 +146,14 @@ export async function clearAllUserConversations() {
  * POST /chat - runs the research agent & persists both user query and AI reply in MongoDB.
  */
 export async function sendChatQuery(
-  { query, conversationId, retryMessageId, skipUserAppend = false },
+  { query, conversationId, retryMessageId, skipUserAppend = false, useRag = true },
   signal
 ) {
   const res = await apiFetch('/chat', {
     method: 'POST',
     body: JSON.stringify({
       query,
+      useRag,
       ...(conversationId ? { conversationId } : {}),
       ...(retryMessageId ? { retryMessageId } : {}),
       ...(skipUserAppend ? { skipUserAppend: true } : {}),

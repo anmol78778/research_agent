@@ -24,7 +24,9 @@
     "jsonwebtoken": "^9.0.3",
     "langchain": "^1.6.13",
     "mongoose": "^9.13.6",
+    "multer": "^2.5.0",
     "nodemon": "^3.1.14",
+    "unpdf": "^3.1.0",
     "zod": "^4.6.7"
   }
 }

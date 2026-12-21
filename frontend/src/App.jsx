@@ -9,7 +9,9 @@ import ThinkingIndicator from './components/ThinkingIndicator'
 import ChatInput from './components/ChatInput'
 import AuthScreen from './components/AuthScreen'
 import SessionsModal from './components/SessionsModal'
+import KnowledgeModal from './components/KnowledgeModal'
 import { useAuth } from './context/AuthContext'
+import { fetchRagDocuments } from './api/ragApi'
 import {
   checkBackendHealth,
   clearAllUserConversations,
@@ -35,6 +37,12 @@ export default function App() {
     typeof window !== 'undefined' ? window.innerWidth >= 1024 : true
   )
   const [sessionsModalOpen, setSessionsModalOpen] = useState(false)
+  const [knowledgeModalOpen, setKnowledgeModalOpen] = useState(false)
+  const [ragDocs, setRagDocs] = useState([])
+  const [ragTotalChunks, setRagTotalChunks] = useState(0)
+  const [ragEmbeddingModel, setRagEmbeddingModel] = useState('gemini-embedding-001')
+  const [isLoadingRagDocs, setIsLoadingRagDocs] = useState(false)
+  const [useRag, setUseRag] = useState(true)
   const [input, setInput] = useState('')
   const [isLoading, setIsLoading] = useState(false)
   const [backendStatus, setBackendStatus] = useState('checking')
@@ -92,6 +100,22 @@ export default function App() {
     }
   }, [])
 
+  // Fetch signed-in user's RAG Knowledge Base documents
+  const refreshRagDocs = useCallback(async () => {
+    if (!user?.id) return
+    setIsLoadingRagDocs(true)
+    try {
+      const data = await fetchRagDocuments()
+      setRagDocs(Array.isArray(data?.documents) ? data.documents : [])
+      setRagTotalChunks(data?.totalChunks ?? 0)
+      if (data?.embeddingModel) setRagEmbeddingModel(data.embeddingModel)
+    } catch (err) {
+      console.error('Failed to load RAG documents:', err)
+    } finally {
+      setIsLoadingRagDocs(false)
+    }
+  }, [user?.id])
+
   // Load user's saved conversations from MongoDB on sign-in / session restore
   useEffect(() => {
     if (!user?.id) {
@@ -102,8 +126,13 @@ export default function App() {
       setInput('')
       setIsLoading(false)
       setSessionsModalOpen(false)
+      setKnowledgeModalOpen(false)
+      setRagDocs([])
+      setRagTotalChunks(0)
       return
     }
+
+    refreshRagDocs()
 
     let cancelled = false
     ;(async () => {
@@ -126,7 +155,7 @@ export default function App() {
     return () => {
       cancelled = true
     }
-  }, [user?.id, loadConversationMessages])
+  }, [user?.id, loadConversationMessages, refreshRagDocs])
 
   // Scroll helper
   const scrollToBottom = useCallback((behavior = 'smooth') => {
@@ -293,6 +322,7 @@ export default function App() {
         const result = await sendChatQuery(
           {
             query,
+            useRag: ragDocs.length > 0 ? useRag : false,
             conversationId: isExistingPersisted ? existingId : undefined,
             retryMessageId: options.retryMessageId,
             skipUserAppend: options.skipUserAppend,
@@ -398,7 +428,7 @@ export default function App() {
         setIsLoading(false)
       }
     },
-    [activeId, conversations, isLoading]
+    [activeId, conversations, isLoading, ragDocs.length, useRag]
   )
 
   const handleStop = () => {
@@ -481,6 +511,11 @@ export default function App() {
               setSessionsModalOpen(true)
             }}
             onLogout={handleLogout}
+            ragDocCount={ragDocs.length}
+            onOpenKnowledge={() => {
+              closeSidebarOnMobile()
+              setKnowledgeModalOpen(true)
+            }}
           />
 
           <main className="relative flex min-w-0 flex-1 flex-col">
@@ -563,6 +598,10 @@ export default function App() {
               onSubmit={() => sendQuery(input)}
               onStop={handleStop}
               isLoading={isLoading}
+              ragDocCount={ragDocs.length}
+              useRag={useRag}
+              onToggleRag={() => setUseRag((prev) => !prev)}
+              onOpenKnowledge={() => setKnowledgeModalOpen(true)}
             />
           </main>
 
@@ -571,6 +610,16 @@ export default function App() {
             onClose={() => setSessionsModalOpen(false)}
             onLogoutAll={handleLogoutAll}
             onCurrentRevoked={forceSignOut}
+          />
+
+          <KnowledgeModal
+            isOpen={knowledgeModalOpen}
+            onClose={() => setKnowledgeModalOpen(false)}
+            documents={ragDocs}
+            totalChunks={ragTotalChunks}
+            embeddingModel={ragEmbeddingModel}
+            isLoadingDocs={isLoadingRagDocs}
+            onRefreshDocs={refreshRagDocs}
           />
         </div>
       )}

@@ -11,6 +11,7 @@ import {
   X,
   ShieldCheck,
   LogOut,
+  Database,
 } from 'lucide-react'
 import { formatRelativeTime, getInitials } from '../utils/storage'
 
@@ -26,6 +27,8 @@ export default function Sidebar({
   user,
   onOpenSessions,
   onLogout,
+  ragDocCount = 0,
+  onOpenKnowledge,
 }) {
   const [searchQuery, setSearchQuery] = useState('')
 
@@ -68,8 +71,8 @@ export default function Sidebar({
         </button>
       </div>
 
-      {/* New Chat CTA */}
-      <div className="px-3 pb-3">
+      {/* New Chat CTA & Knowledge Base shortcut */}
+      <div className="space-y-2 px-3 pb-3">
         <motion.button
           type="button"
           whileTap={{ scale: 0.98 }}
@@ -79,6 +82,20 @@ export default function Sidebar({
           <Plus className="h-4 w-4 text-[var(--accent-text)]" />
           <span>New research</span>
         </motion.button>
+
+        <button
+          type="button"
+          onClick={onOpenKnowledge}
+          className="flex w-full items-center justify-between rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]/55 px-3 py-2 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-surface)] hover:text-[var(--text-primary)]"
+        >
+          <span className="inline-flex items-center gap-2">
+            <Database className="h-3.5 w-3.5 text-[var(--accent-text)]" />
+            <span>Knowledge Base</span>
+          </span>
+          <span className="rounded-full bg-[var(--accent-soft)] px-2 py-0.5 text-[10px] font-semibold text-[var(--accent-text)]">
+            {ragDocCount}
+          </span>
+        </button>
       </div>
 
       {/* Search History */}

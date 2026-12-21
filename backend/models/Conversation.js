@@ -1,5 +1,17 @@
 import mongoose from 'mongoose'
 
+const sourceRefSchema = new mongoose.Schema(
+  {
+    documentId: { type: String, default: '' },
+    title: { type: String, default: '' },
+    sourceType: { type: String, default: 'text' },
+    sourceUrl: { type: String, default: '' },
+    snippet: { type: String, default: '' },
+    score: { type: Number, default: 0 },
+  },
+  { _id: false }
+)
+
 const messageSchema = new mongoose.Schema(
   {
     role: {
@@ -10,6 +22,10 @@ const messageSchema = new mongoose.Schema(
     content: {
       type: String,
       required: true,
+    },
+    sources: {
+      type: [sourceRefSchema],
+      default: [],
     },
     createdAt: {
       type: Date,
@@ -51,6 +67,7 @@ export function formatMessageDoc(msg) {
     id: msg._id.toString(),
     role: msg.role,
     content: msg.content,
+    sources: Array.isArray(msg.sources) ? msg.sources : [],
     createdAt: msg.createdAt?.toISOString?.() ?? new Date().toISOString(),
   }
 }

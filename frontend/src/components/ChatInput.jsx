@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { motion } from 'framer-motion'
-import { ArrowUp, Square, CornerDownLeft } from 'lucide-react'
+import { ArrowUp, Square, CornerDownLeft, Database, Plus } from 'lucide-react'
 
 export default function ChatInput({
   value,
@@ -9,6 +9,10 @@ export default function ChatInput({
   onStop,
   isLoading,
   disabled,
+  ragDocCount = 0,
+  useRag = true,
+  onToggleRag,
+  onOpenKnowledge,
 }) {
   const textareaRef = useRef(null)
 
@@ -89,9 +93,41 @@ export default function ChatInput({
         </div>
 
         <div className="mt-2 flex items-center justify-between gap-2 px-1 text-[11px] text-[var(--text-muted)]">
-          <span className="truncate">
-            Each query runs independently via LangGraph + Gemini 2.5 Flash.
-          </span>
+          <div className="flex min-w-0 items-center gap-2">
+            {onOpenKnowledge && (
+              <button
+                type="button"
+                onClick={onOpenKnowledge}
+                className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
+                title="Manage Knowledge Base documents"
+              >
+                <Plus className="h-3 w-3 text-[var(--accent-text)]" />
+                <span>Add source</span>
+              </button>
+            )}
+
+            {ragDocCount > 0 && onToggleRag ? (
+              <button
+                type="button"
+                onClick={onToggleRag}
+                className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition-colors ${
+                  useRag
+                    ? 'border-[var(--accent)]/40 bg-[var(--accent-soft)] text-[var(--accent-text)]'
+                    : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-muted)] hover:text-[var(--text-secondary)]'
+                }`}
+                title="Toggle Knowledge Base (RAG) grounding for this query"
+              >
+                <Database className="h-3 w-3" />
+                <span>RAG {useRag ? 'ON' : 'OFF'}</span>
+                <span className="opacity-70">({ragDocCount})</span>
+              </button>
+            ) : (
+              <span className="truncate">
+                Gemini 2.5 Flash + LangGraph + Web Search
+              </span>
+            )}
+          </div>
+
           <span className="hidden shrink-0 items-center gap-1 sm:inline-flex">
             <kbd className="inline-flex items-center gap-0.5 rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-1.5 py-0.5 font-mono text-[10px]">
               <CornerDownLeft className="h-2.5 w-2.5" /> Enter

@@ -5,6 +5,7 @@ import cookieParser from 'cookie-parser'
 import { connectDB, isDbConnected } from './config/db.js'
 import authRoutes from './routes/authRoutes.js'
 import chatRoutes from './routes/chatRoutes.js'
+import ragRoutes from './routes/ragRoutes.js'
 
 dotenv.config()
 
@@ -39,6 +40,7 @@ app.get('/', (req, res) => {
 })
 
 app.use('/auth', authRoutes)
+app.use('/rag', ragRoutes)
 app.use('/', chatRoutes)
 
 async function startServer() {

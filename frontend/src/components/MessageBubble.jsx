@@ -9,6 +9,9 @@ import {
   RotateCcw,
   AlertCircle,
   ExternalLink,
+  Database,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react'
 import { formatClockTime } from '../utils/storage'
 
@@ -62,8 +65,10 @@ function CodeBlock({ className, children }) {
 
 export default function MessageBubble({ message, onRetry, isLatestAssistant }) {
   const [copied, setCopied] = useState(false)
+  const [sourcesOpen, setSourcesOpen] = useState(false)
   const isUser = message.role === 'user'
   const isError = message.role === 'error'
+  const sources = Array.isArray(message.sources) ? message.sources : []
 
   const handleCopyMessage = async () => {
     try {
@@ -188,6 +193,67 @@ export default function MessageBubble({ message, onRetry, isLatestAssistant }) {
             {message.content}
           </ReactMarkdown>
         </div>
+
+        {/* Retrieved RAG Knowledge Sources */}
+        {sources.length > 0 && (
+          <div className="mt-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]/70">
+            <button
+              type="button"
+              onClick={() => setSourcesOpen((prev) => !prev)}
+              className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs font-medium text-[var(--text-secondary)] transition-colors hover:text-[var(--text-primary)]"
+            >
+              <span className="inline-flex items-center gap-1.5">
+                <Database className="h-3.5 w-3.5 text-[var(--accent-text)]" />
+                <span>
+                  {sources.length} Knowledge Base source{sources.length === 1 ? '' : 's'} used
+                </span>
+              </span>
+              {sourcesOpen ? (
+                <ChevronUp className="h-3.5 w-3.5 text-[var(--text-muted)]" />
+              ) : (
+                <ChevronDown className="h-3.5 w-3.5 text-[var(--text-muted)]" />
+              )}
+            </button>
+
+            {sourcesOpen && (
+              <div className="space-y-2 border-t border-[var(--border-subtle)] p-2.5">
+                {sources.map((src, i) => (
+                  <div
+                    key={`${src.documentId || src.title}-${i}`}
+                    className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-app)] p-2.5"
+                  >
+                    <div className="mb-1 flex items-center justify-between gap-2">
+                      <span className="truncate text-[11px] font-semibold text-[var(--text-primary)]">
+                        [Source {i + 1}] {src.title}
+                      </span>
+                      {typeof src.score === 'number' && src.score > 0 && (
+                        <span className="shrink-0 rounded-full bg-[var(--accent-soft)] px-2 py-0.5 text-[10px] font-semibold text-[var(--accent-text)]">
+                          {Math.round(src.score * 100)}% match
+                        </span>
+                      )}
+                    </div>
+                    {src.snippet && (
+                      <p className="line-clamp-3 text-[11px] leading-relaxed text-[var(--text-secondary)]">
+                        {src.snippet}
+                      </p>
+                    )}
+                    {src.sourceUrl && (
+                      <a
+                        href={src.sourceUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="mt-1 inline-flex items-center gap-1 text-[10px] font-medium text-[var(--accent-text)] hover:underline"
+                      >
+                        <span>Open source URL</span>
+                        <ExternalLink className="h-2.5 w-2.5" />
+                      </a>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
 
         {/* Action Bar */}
         <div
