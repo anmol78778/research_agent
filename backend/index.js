@@ -8,6 +8,7 @@ import { globalLimiter } from './middleware/rateLimiter.js'
 import authRoutes from './routes/authRoutes.js'
 import chatRoutes from './routes/chatRoutes.js'
 import ragRoutes from './routes/ragRoutes.js'
+import trendingRoutes from './routes/trendingRoutes.js'
 
 dotenv.config()
 
@@ -58,6 +59,7 @@ app.get('/', (req, res) => {
 
 app.use('/auth', authRoutes)
 app.use('/rag', ragRoutes)
+app.use('/trending', trendingRoutes)
 app.use('/', chatRoutes)
 
 async function startServer() {
