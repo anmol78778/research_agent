@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { motion } from 'framer-motion'
-import { ArrowUp, Square, CornerDownLeft, Database, Plus } from 'lucide-react'
+import { ArrowUp, Square, CornerDownLeft, Database, Plus, Clock } from 'lucide-react'
 
 export default function ChatInput({
   value,
@@ -13,6 +13,8 @@ export default function ChatInput({
   useRag = true,
   onToggleRag,
   onOpenKnowledge,
+  rateLimit = null,
+  cooldownSeconds = 0,
 }) {
   const textareaRef = useRef(null)
 
@@ -35,17 +37,28 @@ export default function ChatInput({
   const handleKeyDown = (e) => {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault()
-      if (!isLoading && value.trim()) {
+      if (!isLoading && cooldownSeconds <= 0 && value.trim()) {
         onSubmit()
       }
     }
   }
 
-  const canSend = value.trim().length > 0 && !disabled
+  const isCoolingDown = cooldownSeconds > 0
+  const canSend = value.trim().length > 0 && !disabled && !isCoolingDown
 
   return (
     <div className="shrink-0 bg-gradient-to-t from-[var(--bg-app)] via-[var(--bg-app)] to-transparent px-4 pb-4 pt-3 sm:px-6 sm:pb-5">
       <div className="mx-auto max-w-3xl">
+        {isCoolingDown && (
+          <div className="mb-2 flex items-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs text-amber-600 dark:text-amber-300">
+            <Clock className="h-3.5 w-3.5 shrink-0" />
+            <span>
+              Rate limit reached — you can send another query in{' '}
+              <strong className="font-semibold tabular-nums">{cooldownSeconds}s</strong>.
+            </span>
+          </div>
+        )}
+
         <div
           className={`relative flex items-end gap-2 rounded-2xl border bg-[var(--bg-surface)] px-3.5 py-2.5 shadow-sm transition-all duration-150 focus-within:border-[var(--accent)]/60 focus-within:ring-2 focus-within:ring-[var(--accent)]/15 ${
             isLoading ? 'border-[var(--accent)]/35' : 'border-[var(--border-strong)]'
@@ -57,7 +70,7 @@ export default function ChatInput({
             value={value}
             onChange={(e) => onChange(e.target.value)}
             onKeyDown={handleKeyDown}
-            disabled={isLoading || disabled}
+            disabled={isLoading || disabled || isCoolingDown}
             placeholder="Ask a research question or paste a topic to investigate…"
             className="custom-scrollbar max-h-[180px] min-h-[26px] flex-1 resize-none bg-transparent py-1 text-[15px] leading-relaxed text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none disabled:opacity-60"
           />
@@ -124,6 +137,18 @@ export default function ChatInput({
             ) : (
               <span className="truncate">
                 Gemini 2.5 Flash + LangGraph + Web Search
+              </span>
+            )}
+            {rateLimit && (
+              <span
+                className={`hidden shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-medium tabular-nums sm:inline-flex ${
+                  rateLimit.remaining <= 3
+                    ? 'border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-300'
+                    : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-muted)]'
+                }`}
+                title={`Chat rate limit (${rateLimit.store || 'cache'}): ${rateLimit.remaining} of ${rateLimit.limit} requests left in this window`}
+              >
+                {rateLimit.remaining}/{rateLimit.limit} left
               </span>
             )}
           </div>

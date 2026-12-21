@@ -12,6 +12,7 @@ import {
   Database,
   ChevronDown,
   ChevronUp,
+  Zap,
 } from 'lucide-react'
 import { formatClockTime } from '../utils/storage'
 
@@ -152,6 +153,15 @@ export default function MessageBubble({ message, onRetry, isLatestAssistant }) {
           <span className="text-[11px] text-[var(--text-muted)]">
             {formatClockTime(message.createdAt)}
           </span>
+          {message.cached && (
+            <span
+              className="inline-flex items-center gap-0.5 rounded-full bg-[var(--accent-soft)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--accent-text)]"
+              title="Served instantly from cache"
+            >
+              <Zap className="h-2.5 w-2.5" />
+              Cached
+            </span>
+          )}
         </div>
 
         <div className="agent-prose overflow-x-auto">

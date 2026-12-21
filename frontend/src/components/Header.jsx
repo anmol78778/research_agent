@@ -4,6 +4,7 @@ import {
   Sun,
   Moon,
   RefreshCw,
+  Zap,
 } from 'lucide-react'
 
 export default function Header({
@@ -12,12 +13,14 @@ export default function Header({
   onToggleSidebar,
   onNewChat,
   backendStatus,
+  redisStatus,
   onCheckHealth,
   theme,
   onToggleTheme,
 }) {
   const isOnline = backendStatus === 'online'
   const isChecking = backendStatus === 'checking'
+  const isRedisConnected = redisStatus === 'connected'
 
   return (
     <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-[var(--border-subtle)] bg-[var(--bg-app)]/85 px-3 backdrop-blur-md sm:px-4">
@@ -52,6 +55,25 @@ export default function Header({
       </div>
 
       <div className="flex shrink-0 items-center gap-2">
+        {/* Cache / Redis Store Pill */}
+        {isOnline && (
+          <span
+            title={
+              isRedisConnected
+                ? 'Redis connected for caching & rate limiting'
+                : 'Using in-memory cache & rate-limit fallback (add REDIS_URL in backend/.env to enable Redis)'
+            }
+            className={`hidden items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium md:inline-flex ${
+              isRedisConnected
+                ? 'border-emerald-500/25 bg-emerald-500/10 text-emerald-600 dark:text-emerald-300'
+                : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-muted)]'
+            }`}
+          >
+            <Zap className="h-3 w-3" />
+            <span>{isRedisConnected ? 'Redis' : 'Local Cache'}</span>
+          </span>
+        )}
+
         {/* Backend Health Pill */}
         <button
           type="button"

@@ -27,6 +27,10 @@ const messageSchema = new mongoose.Schema(
       type: [sourceRefSchema],
       default: [],
     },
+    cached: {
+      type: Boolean,
+      default: false,
+    },
     createdAt: {
       type: Date,
       default: Date.now,
@@ -68,6 +72,7 @@ export function formatMessageDoc(msg) {
     role: msg.role,
     content: msg.content,
     sources: Array.isArray(msg.sources) ? msg.sources : [],
+    cached: Boolean(msg.cached),
     createdAt: msg.createdAt?.toISOString?.() ?? new Date().toISOString(),
   }
 }

@@ -56,8 +56,25 @@ async function parseError(res, fallback) {
   }
 }
 
+function extractRateLimitHeaders(res) {
+  const limit = Number(res.headers.get('x-ratelimit-limit'))
+  const remaining = Number(res.headers.get('x-ratelimit-remaining'))
+  const reset = Number(res.headers.get('x-ratelimit-reset'))
+  const retryAfter = Number(res.headers.get('retry-after'))
+  const store = res.headers.get('x-ratelimit-store') || null
+
+  if (!Number.isFinite(limit) || limit <= 0) return null
+  return {
+    limit,
+    remaining: Number.isFinite(remaining) ? remaining : 0,
+    reset: Number.isFinite(reset) ? reset : 0,
+    retryAfter: Number.isFinite(retryAfter) ? retryAfter : 0,
+    store,
+  }
+}
+
 /**
- * Checks public GET / on the backend (returns { message: "healthy", database: "connected" }).
+ * Checks public GET / on the backend (returns { message: "healthy", database, redis, cacheStore }).
  */
 export async function checkBackendHealth(signal) {
   try {
@@ -75,6 +92,8 @@ export async function checkBackendHealth(signal) {
       ok: true,
       message: data?.message || 'healthy',
       database: data?.database || 'unknown',
+      redis: data?.redis || 'memory-fallback',
+      cacheStore: data?.cacheStore || 'memory-fallback',
     }
   } catch (error) {
     if (error.name === 'AbortError') {
@@ -85,6 +104,18 @@ export async function checkBackendHealth(signal) {
       error: error.message,
     }
   }
+}
+
+/**
+ * DELETE /cache/clear - clears current user's cached chats, RAG searches & AI replies.
+ */
+export async function clearUserCache() {
+  const res = await apiFetch('/cache/clear', { method: 'DELETE' })
+  if (!res.ok) {
+    const err = await parseError(res, 'Unable to clear cache.')
+    throw new Error(err.message)
+  }
+  return res.json()
 }
 
 /**
@@ -146,7 +177,14 @@ export async function clearAllUserConversations() {
  * POST /chat - runs the research agent & persists both user query and AI reply in MongoDB.
  */
 export async function sendChatQuery(
-  { query, conversationId, retryMessageId, skipUserAppend = false, useRag = true },
+  {
+    query,
+    conversationId,
+    retryMessageId,
+    skipUserAppend = false,
+    useRag = true,
+    bypassCache = false,
+  },
   signal
 ) {
   const res = await apiFetch('/chat', {
@@ -154,6 +192,7 @@ export async function sendChatQuery(
     body: JSON.stringify({
       query,
       useRag,
+      ...(bypassCache ? { bypassCache: true } : {}),
       ...(conversationId ? { conversationId } : {}),
       ...(retryMessageId ? { retryMessageId } : {}),
       ...(skipUserAppend ? { skipUserAppend: true } : {}),
@@ -161,22 +200,36 @@ export async function sendChatQuery(
     signal,
   })
 
+  const rateLimit = extractRateLimitHeaders(res)
+  const cacheStatus = res.headers.get('x-cache') || null
+  const cacheStore = res.headers.get('x-cache-store') || null
+
   if (!res.ok) {
     const err = await parseError(
       res,
       res.status === 401
         ? 'Your session expired. Please sign in again.'
-        : `Backend returned status ${res.status}. Make sure the server is running.`
+        : res.status === 429
+          ? 'Rate limit reached. Please wait a moment and try again.'
+          : `Backend returned status ${res.status}. Make sure the server is running.`
     )
     const error = new Error(err.message)
     error.serverData = err.data
     error.status = res.status
+    error.rateLimit = rateLimit
+    if (res.status === 429) {
+      error.isRateLimited = true
+      error.retryAfter = Number(err.data?.retryAfter) || rateLimit?.retryAfter || 30
+    }
     throw error
   }
 
   const data = await res.json()
   return {
     content: normalizeAgentContent(data?.content ?? data),
+    cached: Boolean(data?.cached) || cacheStatus === 'HIT',
+    cacheStore,
+    rateLimit,
     conversation: data?.conversation ?? null,
     userMessage: data?.userMessage ?? null,
     message: data?.message ?? null,

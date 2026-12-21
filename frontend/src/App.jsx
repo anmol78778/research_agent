@@ -46,6 +46,9 @@ export default function App() {
   const [input, setInput] = useState('')
   const [isLoading, setIsLoading] = useState(false)
   const [backendStatus, setBackendStatus] = useState('checking')
+  const [redisStatus, setRedisStatus] = useState('memory-fallback')
+  const [chatRateLimit, setChatRateLimit] = useState(null)
+  const [cooldownSeconds, setCooldownSeconds] = useState(0)
   const [showScrollBottom, setShowScrollBottom] = useState(false)
 
   const scrollContainerRef = useRef(null)
@@ -70,12 +73,24 @@ export default function App() {
     saveTheme(theme)
   }, [theme])
 
-  // Check backend health
+  // Check backend health (+ Redis status)
   const verifyHealth = useCallback(async () => {
     setBackendStatus('checking')
     const result = await checkBackendHealth()
     setBackendStatus(result.ok && result.database !== 'disconnected' ? 'online' : 'offline')
+    if (result.ok && result.redis) {
+      setRedisStatus(result.redis)
+    }
   }, [])
+
+  // Tick rate-limit cooldown countdown when active
+  useEffect(() => {
+    if (cooldownSeconds <= 0) return
+    const timer = setInterval(() => {
+      setCooldownSeconds((prev) => (prev > 1 ? prev - 1 : 0))
+    }, 1000)
+    return () => clearInterval(timer)
+  }, [cooldownSeconds])
 
   useEffect(() => {
     verifyHealth()
@@ -129,6 +144,8 @@ export default function App() {
       setKnowledgeModalOpen(false)
       setRagDocs([])
       setRagTotalChunks(0)
+      setChatRateLimit(null)
+      setCooldownSeconds(0)
       return
     }
 
@@ -323,6 +340,7 @@ export default function App() {
           {
             query,
             useRag: ragDocs.length > 0 ? useRag : false,
+            bypassCache: Boolean(options.bypassCache),
             conversationId: isExistingPersisted ? existingId : undefined,
             retryMessageId: options.retryMessageId,
             skipUserAppend: options.skipUserAppend,
@@ -331,11 +349,15 @@ export default function App() {
         )
 
         setBackendStatus('online')
+        if (result.rateLimit) {
+          setChatRateLimit(result.rateLimit)
+        }
         const serverConv = result.conversation
         const assistantMsg = result.message || {
           id: createId(),
           role: 'assistant',
           content: result.content,
+          cached: Boolean(result.cached),
           createdAt: new Date().toISOString(),
         }
         const savedUserMsg = result.userMessage
@@ -384,6 +406,12 @@ export default function App() {
             })
           )
         } else {
+          if (error.rateLimit) {
+            setChatRateLimit(error.rateLimit)
+          }
+          if (error.isRateLimited) {
+            setCooldownSeconds(Math.max(1, error.retryAfter || 30))
+          }
           if (
             error.message?.includes('Failed to fetch') ||
             error.message?.includes('502') ||
@@ -461,6 +489,7 @@ export default function App() {
       conversationId: activeConversation.id,
       retryMessageId: targetId,
       skipUserAppend: true,
+      bypassCache: true,
     })
   }
 
@@ -525,6 +554,7 @@ export default function App() {
               onToggleSidebar={() => setSidebarOpen((prev) => !prev)}
               onNewChat={handleNewChat}
               backendStatus={backendStatus}
+              redisStatus={redisStatus}
               onCheckHealth={verifyHealth}
               theme={theme}
               onToggleTheme={toggleTheme}
@@ -602,6 +632,8 @@ export default function App() {
               useRag={useRag}
               onToggleRag={() => setUseRag((prev) => !prev)}
               onOpenKnowledge={() => setKnowledgeModalOpen(true)}
+              rateLimit={chatRateLimit}
+              cooldownSeconds={cooldownSeconds}
             />
           </main>
 

@@ -21,15 +21,40 @@ export function setAuthExpiredHandler(handler) {
 }
 
 async function parseErrorResponse(res, fallback) {
+  const retryAfterHeader = Number(res.headers.get('retry-after'))
   const contentType = res.headers.get('content-type') || ''
   if (contentType.includes('application/json')) {
     const data = await res.json().catch(() => null)
-    if (data?.error) return { message: data.error, code: data.code }
-    if (data?.message) return { message: data.message, code: data.code }
+    if (data?.error) {
+      return {
+        message: data.error,
+        code: data.code,
+        retryAfter: Number(data.retryAfter) || (Number.isFinite(retryAfterHeader) ? retryAfterHeader : 0),
+        isRateLimited: res.status === 429,
+      }
+    }
+    if (data?.message) {
+      return {
+        message: data.message,
+        code: data.code,
+        retryAfter: Number.isFinite(retryAfterHeader) ? retryAfterHeader : 0,
+        isRateLimited: res.status === 429,
+      }
+    }
   }
   const text = await res.text().catch(() => '')
-  if (text) return { message: text.length > 220 ? `${text.slice(0, 220)}...` : text }
-  return { message: fallback }
+  if (text) {
+    return {
+      message: text.length > 220 ? `${text.slice(0, 220)}...` : text,
+      retryAfter: Number.isFinite(retryAfterHeader) ? retryAfterHeader : 0,
+      isRateLimited: res.status === 429,
+    }
+  }
+  return {
+    message: fallback,
+    retryAfter: Number.isFinite(retryAfterHeader) ? retryAfterHeader : 0,
+    isRateLimited: res.status === 429,
+  }
 }
 
 /**

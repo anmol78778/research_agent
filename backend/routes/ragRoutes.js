@@ -12,6 +12,14 @@ import {
   ingestDocument,
   retrieveRelevantChunks,
 } from '../services/ragService.js'
+import {
+  cacheGet,
+  cacheSet,
+  hashCacheKey,
+  invalidateUserRagCache,
+  setCacheHeaders,
+} from '../services/cacheService.js'
+import { ragIngestLimiter, ragSearchLimiter } from '../middleware/rateLimiter.js'
 
 const router = express.Router()
 
@@ -46,18 +54,29 @@ router.get('/status', async (req, res) => {
   }
 })
 
-// GET /rag/documents
+// GET /rag/documents (cached 180s per user)
 router.get('/documents', async (req, res) => {
   try {
+    const cacheKey = `cache:rag:docs:${req.auth.user.id}`
+    const cached = await cacheGet(cacheKey)
+    if (cached) {
+      setCacheHeaders(res, 'HIT')
+      return res.json(cached)
+    }
+
     const docs = await KnowledgeDoc.find({ userId: req.auth.user.id }).sort({ createdAt: -1 })
     const totalChunks = docs.reduce((sum, d) => sum + (d.chunkCount || 0), 0)
 
-    return res.json({
+    const payload = {
       documents: docs.map((d) => d.toSafeJSON()),
       totalChunks,
       embeddingModel: EMBEDDING_MODEL,
       ready: isEmbeddingsConfigured(),
-    })
+    }
+
+    await cacheSet(cacheKey, payload, 180)
+    setCacheHeaders(res, 'MISS')
+    return res.json(payload)
   } catch (error) {
     console.error('[rag] list docs error:', error)
     return res.status(500).json({ error: 'Unable to load knowledge base documents.' })
@@ -65,7 +84,7 @@ router.get('/documents', async (req, res) => {
 })
 
 // POST /rag/documents/text
-router.post('/documents/text', async (req, res) => {
+router.post('/documents/text', ragIngestLimiter, async (req, res) => {
   try {
     const title = typeof req.body?.title === 'string' ? req.body.title.trim() : ''
     const content = typeof req.body?.content === 'string' ? req.body.content : ''
@@ -84,6 +103,7 @@ router.post('/documents/text', async (req, res) => {
       sourceType: 'text',
     })
 
+    await invalidateUserRagCache(req.auth.user.id)
     return res.status(201).json({ document: doc })
   } catch (error) {
     console.error('[rag] ingest text error:', error)
@@ -92,7 +112,7 @@ router.post('/documents/text', async (req, res) => {
 })
 
 // POST /rag/documents/url (reuses existing Ateve fetch API key)
-router.post('/documents/url', async (req, res) => {
+router.post('/documents/url', ragIngestLimiter, async (req, res) => {
   try {
     const url = typeof req.body?.url === 'string' ? req.body.url.trim() : ''
     const customTitle = typeof req.body?.title === 'string' ? req.body.title.trim() : ''
@@ -126,6 +146,7 @@ router.post('/documents/url', async (req, res) => {
       sourceUrl: parsedUrl.href,
     })
 
+    await invalidateUserRagCache(req.auth.user.id)
     return res.status(201).json({ document: doc })
   } catch (error) {
     console.error('[rag] ingest url error:', error)
@@ -134,7 +155,7 @@ router.post('/documents/url', async (req, res) => {
 })
 
 // POST /rag/documents/upload (supports .pdf, .txt, .md, .csv, .json, .yaml)
-router.post('/documents/upload', (req, res) => {
+router.post('/documents/upload', ragIngestLimiter, (req, res) => {
   upload.single('file')(req, res, async (uploadErr) => {
     if (uploadErr) {
       const msg =
@@ -161,6 +182,7 @@ router.post('/documents/upload', (req, res) => {
         mimeType: req.file.mimetype,
       })
 
+      await invalidateUserRagCache(req.auth.user.id)
       return res.status(201).json({ document: doc })
     } catch (error) {
       console.error('[rag] upload error:', error)
@@ -229,6 +251,7 @@ router.delete('/documents/:docId', async (req, res) => {
       userId: req.auth.user.id,
     })
 
+    await invalidateUserRagCache(req.auth.user.id)
     return res.json({ message: 'Document removed from knowledge base.', id: docId })
   } catch (error) {
     console.error('[rag] delete doc error:', error)
@@ -236,8 +259,8 @@ router.delete('/documents/:docId', async (req, res) => {
   }
 })
 
-// POST /rag/search - semantic retrieval sandbox
-router.post('/search', async (req, res) => {
+// POST /rag/search - semantic retrieval sandbox (cached 300s per user+query)
+router.post('/search', ragSearchLimiter, async (req, res) => {
   try {
     const query = typeof req.body?.query === 'string' ? req.body.query.trim() : ''
     const rawTopK = Number(req.body?.topK)
@@ -247,6 +270,13 @@ router.post('/search', async (req, res) => {
       return res.status(400).json({ error: 'Search query is required.' })
     }
 
+    const cacheKey = `cache:rag:search:${req.auth.user.id}:${hashCacheKey(query.toLowerCase(), topK, 0.2)}`
+    const cached = await cacheGet(cacheKey)
+    if (cached) {
+      setCacheHeaders(res, 'HIT')
+      return res.json({ results: cached })
+    }
+
     const results = await retrieveRelevantChunks({
       userId: req.auth.user.id,
       query,
@@ -254,6 +284,8 @@ router.post('/search', async (req, res) => {
       minScore: 0.2,
     })
 
+    await cacheSet(cacheKey, results, 300)
+    setCacheHeaders(res, 'MISS')
     return res.json({ results })
   } catch (error) {
     console.error('[rag] search error:', error)

@@ -15,6 +15,7 @@ import {
   verifyRefreshToken,
 } from '../auth/jwt.js'
 import { requireAuth } from '../auth/middleware.js'
+import { authLimiter } from '../middleware/rateLimiter.js'
 
 const router = express.Router()
 
@@ -59,7 +60,7 @@ async function createSessionForUser({ user, req }) {
 }
 
 // POST /auth/register
-router.post('/register', async (req, res) => {
+router.post('/register', authLimiter, async (req, res) => {
   try {
     const rawName = typeof req.body?.name === 'string' ? req.body.name.trim() : ''
     const rawEmail = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : ''
@@ -108,7 +109,7 @@ router.post('/register', async (req, res) => {
 })
 
 // POST /auth/login
-router.post('/login', async (req, res) => {
+router.post('/login', authLimiter, async (req, res) => {
   try {
     const rawEmail = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : ''
     const password = typeof req.body?.password === 'string' ? req.body.password : ''
